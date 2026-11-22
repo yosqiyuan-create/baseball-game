@@ -136,3 +136,33 @@ h2 { font-size: 24px; margin-bottom: 12px; }
   #mode-label { left: calc(12px + env(safe-area-inset-left)); transform: none; bottom: calc(20px + env(safe-area-inset-bottom)); font-size: 15px; }
   #drag-hint { bottom: auto; top: 40%; }
 }
+
+/* ---------- Title screen with key art ---------- */
+#title-screen.title {
+  flex-direction: column; justify-content: space-between; align-items: stretch; padding: 0;
+  background-color: #000; background-size: cover; background-position: 62% center; background-repeat: no-repeat;
+}
+#title-screen.title::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0) 32%, rgba(0,0,0,0) 58%, rgba(0,0,0,0.7) 100%);
+}
+.title-logo { position: relative; padding: calc(16px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) 0 calc(20px + env(safe-area-inset-left)); }
+.title-logo h1 {
+  font-size: clamp(34px, 8vw, 64px); font-weight: 900; font-style: italic; letter-spacing: 2px; line-height: 1.1;
+  background: linear-gradient(180deg, #fff6d0 0%, #ffd34d 55%, #e08a00 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 3px 0 #3a1d00) drop-shadow(0 0 12px rgba(0,0,0,0.8));
+}
+.title-logo .byline { margin-top: 4px; text-shadow: 0 2px 4px #000; }
+.title-logo .stage { margin: 2px 0 0; text-shadow: 0 2px 4px #000; }
+.title-bottom { position: relative; text-align: center; padding: 0 16px calc(14px + env(safe-area-inset-bottom)); }
+.title-bottom .menu-item { max-width: 300px; }
+.title-bottom #btn-start { font-size: 22px; padding: 14px; box-shadow: 0 4px 18px rgba(0,0,0,0.6); }
+.title-bottom .menu-item.sub { font-size: 15px; padding: 8px; background: rgba(0,0,0,0.45); }
+.title-bottom .pad-status, .title-bottom .note { text-shadow: 0 1px 3px #000; }
+#howto-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(94vw, 600px); z-index: 5; background: #10203a; }
+@media (max-height: 430px) {
+  .title-logo h1 { font-size: 34px; }
+  .title-bottom #btn-start { padding: 10px; font-size: 19px; margin: 4px auto; }
+  .title-bottom .menu-item.sub { margin: 4px auto; }
+  .title-bottom .note { display: none; }
+}

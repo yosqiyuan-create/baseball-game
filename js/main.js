@@ -3,13 +3,13 @@ import * as THREE from 'three';
 import {
   VERSION, STAGE_LABEL, ZONE, BALL_R, BASES, FIELDERS, BATTER, DIFFICULTY, PHYS,
   SETTINGS_DEFAULT, grade,
-} from './config.js?v=0.1.9';
-import { buildField } from './field.js?v=0.1.9';
-import { makePlayer, setBatAngle, animateRun } from './characters.js?v=0.1.9';
-import { choosePitch, pitchPosition } from './pitching.js?v=0.1.9';
-import { SWING, cursorSize, evaluateSwing, simulateBattedBall, resolvePlay } from './hitting.js?v=0.1.9';
-import { Input } from './input.js?v=0.1.9';
-import { unlockAudio, sfx } from './audio.js?v=0.1.9';
+} from './config.js?v=0.1.10';
+import { buildField } from './field.js?v=0.1.10';
+import { makePlayer, setBatAngle, animateRun } from './characters.js?v=0.1.10';
+import { choosePitch, pitchPosition } from './pitching.js?v=0.1.10';
+import { SWING, cursorSize, evaluateSwing, simulateBattedBall, resolvePlay } from './hitting.js?v=0.1.10';
+import { Input } from './input.js?v=0.1.10';
+import { unlockAudio, sfx } from './audio.js?v=0.1.10';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -261,6 +261,9 @@ bindTouch('btn-mode', ['mode']);
 bindTouch('btn-bunt', ['bunt']);
 bindTouch('btn-menu', ['menu']);
 $('btn-start').addEventListener('click', () => { unlockAudio(); startGame(); });
+const toggleHowto = (show) => $('howto-panel').classList.toggle('hidden', !show);
+$('btn-howto').addEventListener('click', () => toggleHowto(true));
+$('btn-howto-close').addEventListener('click', () => toggleHowto(false));
 
 // ---------------------------------------------------------------- game state
 let state = 'title';
@@ -691,7 +694,10 @@ function frame(now) {
   }
 
   if (state === 'title') {
-    if (input.pressed('confirm')) { unlockAudio(); startGame(); }
+    const howtoOpen = !$('howto-panel').classList.contains('hidden');
+    if (howtoOpen && (input.pressed('confirm') || input.pressed('back'))) toggleHowto(false);
+    else if (input.pressed('bunt')) toggleHowto(true);
+    else if (input.pressed('confirm')) { unlockAudio(); startGame(); }
     if (Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) updatePadStatus();
     clock += dt;
     animateBatter(dt);
@@ -775,6 +781,7 @@ function frame(now) {
 $('stage-label').textContent = STAGE_LABEL;
 $('version').textContent = `v${VERSION}`;
 $('title-version').textContent = `v${VERSION}`;
+$('title-screen').style.backgroundImage = `url(art/title.jpg?v=${VERSION})`;
 document.title = `ドリームプロ野球 by Urushihara v${VERSION}`;
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));

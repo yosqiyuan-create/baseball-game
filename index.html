@@ -9,11 +9,11 @@
   <meta name="theme-color" content="#0b1a2b">
   <title>ドリームプロ野球 by Urushihara</title>
   <meta name="apple-mobile-web-app-title" content="ドリームプロ野球">
-  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=0.1.9">
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=0.1.9">
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=0.1.9">
-  <link rel="manifest" href="manifest.json?v=0.1.9">
-  <link rel="stylesheet" href="css/style.css?v=0.1.9">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=0.1.10">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=0.1.10">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=0.1.10">
+  <link rel="manifest" href="manifest.json?v=0.1.10">
+  <link rel="stylesheet" href="css/style.css?v=0.1.10">
   <script type="importmap">
     { "imports": { "three": "./lib/three.module.js" } }
   </script>
@@ -45,12 +45,20 @@
       <div id="drag-hint">画面をなぞると<br>カーソルが動きます</div>
     </div>
 
-    <div id="title-screen" class="screen">
-      <div class="panel">
+    <div id="title-screen" class="screen title">
+      <div class="title-logo">
         <h1>ドリームプロ野球</h1>
         <p class="byline">by Urushihara　<span id="title-version"></span></p>
         <p class="stage" id="stage-label"></p>
+      </div>
+      <div class="title-bottom">
         <button id="btn-start" class="menu-item focus">はじめる</button>
+        <button id="btn-howto" class="menu-item sub">操作方法</button>
+        <p class="pad-status" id="pad-status"></p>
+        <p class="note">音が出ない時は、画面を1回タップしてください。</p>
+      </div>
+      <div id="howto-panel" class="panel hidden">
+        <h2>操作方法</h2>
         <div class="howto">
           <table>
             <tr><th></th><th>iPhone</th><th>Mac</th><th>Backbone Pro</th></tr>
@@ -61,8 +69,7 @@
             <tr><td>メニュー</td><td>≡</td><td>Esc</td><td>≡（メニュー）</td></tr>
           </table>
         </div>
-        <p class="pad-status" id="pad-status"></p>
-        <p class="note">音が出ない時は、画面を1回タップしてください。</p>
+        <button id="btn-howto-close" class="menu-item">閉じる</button>
       </div>
     </div>
 
@@ -78,6 +85,6 @@
     <div id="toast"></div>
     <div id="version"></div>
   </div>
-  <script type="module" src="js/main.js?v=0.1.9"></script>
+  <script type="module" src="js/main.js?v=0.1.10"></script>
 </body>
 </html>
