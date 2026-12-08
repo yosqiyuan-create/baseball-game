@@ -1,15 +1,15 @@
 // Dream Pro Baseball, batting practice. 2D renderer (Canvas 2D with perspective), game state and HUD.
 import {
   VERSION, STAGE_LABEL, ZONE, BASES, FIELDERS, BATTER, DIFFICULTY, PHYS, FIELD, SETTINGS_DEFAULT, grade,
-} from './config.js?v=0.2.0';
-import { choosePitch, pitchPosition } from './pitching.js?v=0.2.0';
-import { SWING, cursorSize, evaluateSwing, simulateBattedBall, resolvePlay } from './hitting.js?v=0.2.0';
-import { Input } from './input.js?v=0.2.0';
-import { unlockAudio, sfx } from './audio.js?v=0.2.0';
-import { TEAMS } from './teams.js?v=0.2.0';
-import { Camera2D } from './view2d.js?v=0.2.0';
-import { drawStadium, groundShadow } from './stadium2d.js?v=0.2.0';
-import { drawPlayer, POSE, posePitcher, poseBatter, poseBatterIdle, poseRun, lerpPose } from './rig2d.js?v=0.2.0';
+} from './config.js?v=0.2.3';
+import { choosePitch, pitchPosition } from './pitching.js?v=0.2.3';
+import { SWING, cursorSize, evaluateSwing, simulateBattedBall, resolvePlay } from './hitting.js?v=0.2.3';
+import { Input } from './input.js?v=0.2.3';
+import { unlockAudio, sfx } from './audio.js?v=0.2.3';
+import { TEAMS } from './teams.js?v=0.2.3';
+import { Camera2D } from './view2d.js?v=0.2.3';
+import { drawStadium, groundShadow } from './stadium2d.js?v=0.2.3';
+import { drawPlayer, POSE, posePitcher, poseBatter, poseBatterIdle, poseRun, loadArt } from './rig2d.js?v=0.2.3';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -28,6 +28,17 @@ function persist() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify({ settings, stats })); } catch (e) { /* storage unavailable */ }
 }
 const myTeam = () => TEAMS[settings.myTeam];
+// Illustrated part images, loaded per team (null until loaded or when the team has none yet).
+const ART = {};
+for (const t of Object.values(TEAMS)) {
+  ART[t.key] = {};
+  for (const [view, path] of Object.entries(t.art || {})) {
+    loadArt(path, VERSION).then((a) => { ART[t.key][view] = a; })
+      .catch((e) => window.__showError && window.__showError(String(e && e.stack || e)));
+  }
+}
+// Art for an actor's current view (side art is also passed for running fielders).
+const artFor = (team, view) => ({ art: ART[team.key][view], sideArt: ART[team.key].side });
 const oppTeam = () => TEAMS[settings.oppTeam];
 
 // ---------------------------------------------------------------- canvas
@@ -675,10 +686,10 @@ function render() {
     if (it.d < 0.3) continue;
     groundShadow(ctx, cam, it.a.x, it.a.z, 0.45, 0.22);
     if (it.batter) {
-      drawActor(it.a, me, { helmet: true, number: me.batter.number, noBat: batterA.running });
+      drawActor(it.a, me, { helmet: true, number: me.batter.number, noBat: batterA.running, ...artFor(me, 'side') });
     } else {
       const i = it.a.i;
-      drawActor(it.a, opp, { glove: i !== 1, catcherGear: i === 1, number: i === 0 ? opp.pitcher.number : opp.numbers[i] });
+      drawActor(it.a, opp, { glove: i !== 1, catcherGear: i === 1, number: i === 0 ? opp.pitcher.number : opp.numbers[i], ...artFor(opp, it.a.view), noBat: true, cap: true });
     }
   }
 
@@ -688,7 +699,7 @@ function render() {
     const sp = cam.project(catcherA.x, 0, catcherA.z);
     if (sp && zb) {
       const ppm = sp.s;
-      const y = Math.max(sp.y, zb.y + 1.28 * ppm + 6);
+      const y = Math.max(sp.y, zb.y + 1.5 * ppm + 6);
       let pose = catcherA.pose;
       if (state === 'windup' || state === 'pitch' || state === 'call') {
         const u = state === 'windup' ? clamp(windT / WINDUP * 1.5, 0, 1) : 1;
@@ -696,7 +707,7 @@ function render() {
         const mp = cam.project(tx, ty, MITT_Z);
         if (mp) pose = { ...POSE.catcher, hL: [(mp.x - sp.x) / ppm, (y - mp.y) / ppm] };
       }
-      drawPlayer(ctx, { x: sp.x, y, ppm, team: opp, view: 'back', pose, number: opp.numbers[1], catcherGear: true });
+      drawPlayer(ctx, { x: sp.x, y, ppm, team: opp, view: 'back', pose, number: opp.numbers[1], catcherGear: true, ...artFor(opp, 'back') });
     }
   }
   drawBall();

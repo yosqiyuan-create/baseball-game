@@ -252,6 +252,18 @@ function ik(s, t, L1, L2, pref, hipX) {
  *        flip, pose, number, glove (bool), helmet (bool), catcherGear (bool), mitt: [x,y] rig-space target }
  */
 export function drawPlayer(ctx, opt) {
+  if (opt.art && opt.view !== 'side' && opt.art.view === opt.view) { drawArtFB(ctx, opt, opt.art); return; }
+  if (opt.art && opt.view === 'side' && opt.art.view !== 'side') opt = { ...opt, art: opt.sideArt };
+  if (opt.art && opt.view === 'side') {
+    if (opt.flip) {
+      ctx.save();
+      ctx.translate(opt.x * 2, 0);
+      ctx.scale(-1, 1);
+      drawArtSide(ctx, opt, opt.art);
+      ctx.restore();
+    } else drawArtSide(ctx, opt, opt.art);
+    return;
+  }
   const P = new Painter(ctx, opt.x, opt.y, opt.ppm, opt.flip);
   const team = opt.team, view = opt.view;
   const pose = { ...DEF, ...opt.pose };
@@ -506,4 +518,180 @@ function star(P, c, r, color) {
     pts.push([c[0] + Math.cos(t) * rr, c[1] - Math.sin(t) * rr]);
   }
   P.poly(pts, color, { outline: false });
+}
+
+
+// ---------------------------------------------------------------- illustrated parts (image cut-outs)
+// Loads part images and joint data exported from an illustration sheet.
+export async function loadArt(base, ver) {
+  const meta = await (await fetch(`${base}/meta.json?v=${ver}`)).json();
+  const img = {}, dark = {};
+  await Promise.all(Object.keys(meta.parts).map((k) => new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => {
+      img[k] = im;
+      const c = document.createElement('canvas');
+      c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const g = c.getContext('2d');
+      g.drawImage(im, 0, 0);
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = 'rgba(25,22,45,0.3)';
+      g.fillRect(0, 0, c.width, c.height);
+      dark[k] = c;
+      res();
+    };
+    im.onerror = () => rej(new Error('画像を読み込めません: ' + im.src));
+    im.src = `${base}/${k}.webp?v=${ver}`;
+  })));
+  return { meta: meta.parts, k: meta.k, view: meta.view, img, dark };
+}
+
+// Bone lengths (meters) for the illustrated side view, and meters per image pixel for widths.
+const ART = { k: 0.00215, torso: 0.56, uarm: 0.3, farm: 0.31, thigh: 0.42, shin: 0.38, foot: 0.19, head: 0.41, bat: 0.86 };
+
+function partXf(part, A, B, perp) {
+  const ip = part.pivot, ie = part.end;
+  const ti = Math.atan2(ie[1] - ip[1], ie[0] - ip[0]);
+  const ts = Math.atan2(B[1] - A[1], B[0] - A[0]);
+  const along = Math.hypot(B[0] - A[0], B[1] - A[1]) / Math.hypot(ie[0] - ip[0], ie[1] - ip[1]);
+  return { ti, ts, along, perp, ip };
+}
+function mapPt(x, pt, A) {
+  let dx = pt[0] - x.ip[0], dy = pt[1] - x.ip[1];
+  let c = Math.cos(-x.ti), s = Math.sin(-x.ti);
+  let rx = dx * c - dy * s, ry = dx * s + dy * c;
+  rx *= x.along; ry *= x.perp;
+  c = Math.cos(x.ts); s = Math.sin(x.ts);
+  return [A[0] + rx * c - ry * s, A[1] + rx * s + ry * c];
+}
+function drawPart(ctx, src, x, A) {
+  ctx.save();
+  ctx.translate(A[0], A[1]);
+  ctx.rotate(x.ts);
+  ctx.scale(x.along, x.perp);
+  ctx.rotate(-x.ti);
+  ctx.translate(-x.ip[0], -x.ip[1]);
+  ctx.drawImage(src, 0, 0);
+  ctx.restore();
+}
+
+// Side view (facing screen right) built from illustrated parts.
+function drawArtSide(ctx, opt, art) {
+  const pose = { ...DEF, ...opt.pose };
+  const ppm = opt.ppm * 0.9, ox = opt.x, oy = opt.y;
+  const S = (p) => [ox + p[0] * ppm, oy - p[1] * ppm];
+  const R = (q) => [(q[0] - ox) / ppm, (oy - q[1]) / ppm];
+  const M = art.meta;
+  const perp = ART.k * ppm;
+
+  const hip = pose.hip;
+  const up = dirUp(pose.torso);
+  const neck = add(hip, up, ART.torso * pose.tl);
+  const tX = partXf(M.torso, S(hip), S(neck), perp);
+  const shoulderN = R(mapPt(tX, M.torso.shoulder, S(hip)));
+  const hipJ = R(mapPt(tX, M.torso.hipJ, S(hip)));
+  const perpR = [up[1], -up[0]];
+  const shoulderF = add(shoulderN, perpR, -0.03);
+  const hipF = add(hipJ, perpR, -0.02);
+
+  // Legs (FK).
+  const shoeNat = Math.atan2(-(M.shoe.end[1] - M.shoe.pivot[1]), M.shoe.end[0] - M.shoe.pivot[0]);
+  const leg = (k, h0) => {
+    const tA = pose['th' + k];
+    const knee = add(h0, dirDown(tA), ART.thigh * pose['lt' + k]);
+    const ankle = add(knee, dirDown(tA + pose['sh' + k]), ART.shin * pose['ls' + k]);
+    const fa = shoeNat + rad(pose['f' + k] || 0);
+    const toe = add(ankle, [Math.cos(fa), Math.sin(fa)], ART.foot);
+    return { hip: h0, knee, ankle, toe };
+  };
+  const legN = leg('R', hipJ), legF = leg('L', hipF);
+
+  // Arms: IK to the bat grip or hand targets, else FK.
+  let bat = null;
+  if (pose.bat && !opt.noBat) {
+    const d = dirUp(pose.bat.ang);
+    bat = { grip: pose.bat.grip, d, len: pose.bat.len ?? 1 };
+    pose.hL = pose.bat.grip;
+    pose.hR = add(pose.bat.grip, d, 0.1);
+  } else if (pose.bat) { pose.hL = null; pose.hR = null; }
+  const armOf = (k, s0) => {
+    if (pose['h' + k]) { const [e, w] = ik(s0, pose['h' + k], ART.uarm, ART.farm, pose['pref' + k] || 'down', hip[0]); return { s: s0, e, w }; }
+    const ua = -pose.torso + pose['ua' + k];
+    const e = add(s0, dirDown(ua), ART.uarm);
+    return { s: s0, e, w: add(e, dirDown(ua + pose['fa' + k]), ART.farm) };
+  };
+  const armN = armOf('R', shoulderN), armF = armOf('L', shoulderF);
+
+  const limb = (srcSet, k, a, b) => {
+    const A = S(a), B = S(b);
+    drawPart(ctx, srcSet[k], partXf(M[k], A, B, perp), A);
+  };
+  const drawLeg = (g, set) => { limb(set, 'shoe', g.ankle, g.toe); limb(set, 'shin', g.knee, g.ankle); limb(set, 'thigh', g.hip, g.knee); };
+  const drawArm = (a, set) => { limb(set, 'uarm', a.s, a.e); limb(set, 'farm', a.e, a.w); };
+
+  drawArm(armF, art.dark);
+  drawLeg(legF, art.dark);
+  drawPart(ctx, art.img.torso, tX, S(hip));
+  drawLeg(legN, art.img);
+  // Head: keep the drawing's natural tilt when the pose is upright.
+  const hn = opt.cap && M.headCap ? 'headCap' : 'head';  // fielders wear caps, batters helmets
+  const hNat = Math.atan2(M[hn].end[0] - M[hn].pivot[0], M[hn].pivot[1] - M[hn].end[1]) * 180 / Math.PI;
+  const headTop = add(neck, dirUp(pose.torso + pose.head + hNat), ART.head);
+  limb(art.img, hn, add(neck, up, -0.03), headTop);
+  if (bat) limb(art.img, 'bat', add(bat.grip, bat.d, -0.06), add(bat.grip, bat.d, ART.bat * bat.len - 0.06));
+  drawArm(armN, art.img);
+}
+
+// Front (pitcher, fielders) and back (catcher) views from illustrated parts.
+// Bone lengths come from the art itself, so parts are only rotated, never squashed.
+const plen = (j) => Math.hypot(j.end[0] - j.pivot[0], j.end[1] - j.pivot[1]);
+function drawArtFB(ctx, opt, art) {
+  const M = art.meta, k = art.k, view = opt.view;
+  const pose = { ...DEF, ...opt.pose };
+  const ppm = opt.ppm, ox = opt.x, oy = opt.y, s = k * ppm;
+  const Sc = (p) => [ox + p[0] * ppm, oy - p[1] * ppm];
+  const R = (q) => [(q[0] - ox) / ppm, (oy - q[1]) / ppm];
+  const len = (n) => plen(M[n]) * k;
+  const shoeDrop = (M.shoeL.size[1] - M.shoeL.pivot[1]) * k * 0.75;
+  const standHip = len('thighL') + len('shinL') + shoeDrop;
+  const hip = [pose.hip[0], pose.hip[1] * standHip / 0.9];
+  const up = dirUp(pose.torso);
+  const neck = add(hip, up, plen(M.torso) * k);
+  const tX = partXf(M.torso, Sc(hip), Sc(neck), s);
+  const J = (name) => R(mapPt(tX, M.torso[name], Sc(hip)));
+  const sideX = view === 'front' ? { L: 1, R: -1 } : { L: -1, R: 1 };
+
+  const legs = {}, arms = {};
+  for (const side of ['L', 'R']) {
+    const h0 = J('hip' + side);
+    const tA = sideX[side] * pose['th' + side];
+    const knee = add(h0, dirDown(tA), len('thigh' + side) * pose['lt' + side]);
+    const ankle = add(knee, dirDown(tA + sideX[side] * pose['sh' + side]), len('shin' + side) * pose['ls' + side]);
+    legs[side] = { h0, knee, ankle };
+    const s0 = J('shoulder' + side);
+    const L1 = len('uarm' + side), L2 = len('farm' + side);
+    if (pose['h' + side]) {
+      const [e, w] = ik(s0, pose['h' + side], L1, L2, pose['pref' + side] || 'down', hip[0]);
+      arms[side] = { s0, e, w };
+    } else {
+      const ua = -pose.torso + sideX[side] * pose['ua' + side];
+      const e = add(s0, dirDown(ua), L1);
+      arms[side] = { s0, e, w: add(e, dirDown(ua + sideX[side] * pose['fa' + side]), L2) };
+    }
+  }
+  const limb = (n, a, b) => { const A = Sc(a), B = Sc(b); drawPart(ctx, art.img[n], partXf(M[n], A, B, s), A); };
+  const upright = (n, at, angDeg) => {
+    const A = Sc(at), m = M[n];
+    ctx.save(); ctx.translate(A[0], A[1]); ctx.rotate(rad(angDeg)); ctx.scale(s, s);
+    ctx.translate(-m.pivot[0], -m.pivot[1]); ctx.drawImage(art.img[n], 0, 0); ctx.restore();
+  };
+  const leg = (side) => { const g = legs[side]; upright('shoe' + side, g.ankle, 0); limb('shin' + side, g.knee, g.ankle); limb('thigh' + side, g.h0, g.knee); };
+  const arm = (side) => { const a = arms[side]; limb('uarm' + side, a.s0, a.e); limb('farm' + side, a.e, a.w); };
+
+  leg('L'); leg('R');
+  if (view === 'back') arm('R');
+  drawPart(ctx, art.img.torso, tX, Sc(hip));
+  upright('head', add(neck, up, -0.03), pose.torso + pose.head);
+  if (view === 'back') arm('L');
+  else { arm('R'); arm('L'); }
 }
