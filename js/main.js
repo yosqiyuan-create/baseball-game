@@ -1,15 +1,15 @@
 // Dream Pro Baseball, batting practice. 2D renderer (Canvas 2D with perspective), game state and HUD.
 import {
   VERSION, STAGE_LABEL, ZONE, BASES, FIELDERS, BATTER, DIFFICULTY, PHYS, FIELD, SETTINGS_DEFAULT, grade,
-} from './config.js?v=0.2.3';
-import { choosePitch, pitchPosition } from './pitching.js?v=0.2.3';
-import { SWING, cursorSize, evaluateSwing, simulateBattedBall, resolvePlay } from './hitting.js?v=0.2.3';
-import { Input } from './input.js?v=0.2.3';
-import { unlockAudio, sfx } from './audio.js?v=0.2.3';
-import { TEAMS } from './teams.js?v=0.2.3';
-import { Camera2D } from './view2d.js?v=0.2.3';
-import { drawStadium, groundShadow } from './stadium2d.js?v=0.2.3';
-import { drawPlayer, POSE, posePitcher, poseBatter, poseBatterIdle, poseRun, loadArt } from './rig2d.js?v=0.2.3';
+} from './config.js?v=0.2.5';
+import { choosePitch, pitchPosition } from './pitching.js?v=0.2.5';
+import { SWING, cursorSize, evaluateSwing, simulateBattedBall, resolvePlay } from './hitting.js?v=0.2.5';
+import { Input } from './input.js?v=0.2.5';
+import { unlockAudio, sfx } from './audio.js?v=0.2.5';
+import { TEAMS } from './teams.js?v=0.2.5';
+import { Camera2D } from './view2d.js?v=0.2.5';
+import { drawStadium, groundShadow } from './stadium2d.js?v=0.2.5';
+import { drawPlayer, POSE, posePitcher, poseBatter, poseBatterIdle, poseRun, loadArt, lerpPose, ease } from './rig2d.js?v=0.2.5';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -84,6 +84,7 @@ function resetActors() {
     a.view = i === 1 ? 'back' : 'front';
     a.flip = false;
     a.pose = i === 0 ? posePitcher(0) : i === 1 ? POSE.catcher : f.infield ? POSE.ready : POSE.stand;
+    a.snap = true;
   });
   pitcherA.z = FIELD.moundZ + 0.3;
 }
@@ -92,6 +93,7 @@ function placeBatter() {
   batterA.x = R ? -0.78 : 0.78; batterA.z = 0.05;
   batterA.flip = !R; batterA.view = 'side'; batterA.running = false;
   batterA.pose = poseBatter('idle');
+  batterA.snap = true;
 }
 const sideSign = () => (settings.side === 'R' ? 1 : -1);
 const batterHome = () => ({ x: settings.side === 'R' ? -0.78 : 0.78, z: 0.05 });
@@ -199,7 +201,7 @@ let readyT = 0, windT = 0, callT = 0, resultT = 0, resultMin = 0, markerT = 0;
 let swingAnimT = -1, followT = -1;
 let play = null;
 let clock = 0;
-const WINDUP = 0.95;
+const WINDUP = 1.15;
 const MITT_Z = 0.95;
 const ballPos = { x: 0, y: 0, z: 0 };
 let ballVisible = false;
@@ -320,7 +322,7 @@ function nextBatter(first = false) {
   play = null;
   swingAnimT = -1;
   updateCountHUD(); updateStatsHUD(); updateBatterInfo(); updateModeHUD();
-  startReady(first ? 1.2 : 0.7);
+  startReady(first ? 2.0 : 1.6);
   updateTouchVisibility();
 }
 
@@ -400,8 +402,12 @@ function animateBatter(dt) {
   if (batterA.running) return;
   if (swingAnimT >= 0) {
     swingAnimT += dt;
-    batterA.pose = poseBatter('swing', clamp(swingAnimT / 0.3, 0, 1));
-    if (swingAnimT > 0.9 && state !== 'play' && state !== 'result') swingAnimT = -1;
+    if (swingAnimT <= 0.6 || state === 'play' || state === 'result') {
+      batterA.pose = poseBatter('swing', clamp(swingAnimT / 0.32, 0, 1));
+    } else {
+      batterA.pose = lerpPose(poseBatter('swing', 1), poseBatterIdle(clock), ease((swingAnimT - 0.6) / 0.45));
+    }
+    if (swingAnimT > 1.05 && state !== 'play' && state !== 'result') swingAnimT = -1;
     return;
   }
   if (buntOn && state !== 'play' && state !== 'result') { batterA.pose = poseBatter('bunt', 0, clamp(cursor.y, 0.4, 1.25)); return; }
@@ -413,8 +419,9 @@ function animatePitcher(dt) {
   if (state === 'windup') pitcherA.pose = posePitcher(windT / WINDUP);
   else if (followT >= 0) {
     followT += dt;
-    pitcherA.pose = posePitcher(1 + clamp(followT / 0.35, 0, 1) * 0.4);
-    if (followT > 1.0) { followT = -1; pitcherA.pose = posePitcher(0); }
+    if (followT < 0.45) pitcherA.pose = posePitcher(1 + (followT / 0.45) * 0.4);
+    else pitcherA.pose = lerpPose(posePitcher(1.4), posePitcher(0), ease((followT - 0.45) / 0.75));
+    if (followT > 1.2) { followT = -1; pitcherA.pose = posePitcher(0); }
   }
 }
 
@@ -582,10 +589,20 @@ function updatePlay(dt) {
 }
 
 // ---------------------------------------------------------------- drawing
+// Displayed pose follows the target pose with a short ease, so a change of pose never snaps.
+let frameDt = 1 / 60;
+function smoothPose(a) {
+  if (!a.shown || a.snap || a.shownView !== a.view || a.shownFlip !== a.flip) {
+    a.shown = a.pose; a.snap = false; a.shownView = a.view; a.shownFlip = a.flip;
+  } else {
+    a.shown = lerpPose(a.shown, a.pose, 1 - Math.exp(-frameDt * 28));
+  }
+  return a.shown;
+}
 function drawActor(a, team, opts) {
   const sp = cam.project(a.x, a.y || 0, a.z);
   if (!sp) return;
-  drawPlayer(ctx, { x: sp.x, y: sp.y, ppm: sp.s, team, view: a.view, flip: a.flip, pose: a.pose, ...opts });
+  drawPlayer(ctx, { x: sp.x, y: sp.y, ppm: sp.s, team, view: a.view, flip: a.flip, pose: smoothPose(a), ...opts });
 }
 
 function drawBall() {
@@ -700,14 +717,16 @@ function render() {
     if (sp && zb) {
       const ppm = sp.s;
       const y = Math.max(sp.y, zb.y + 1.5 * ppm + 6);
-      let pose = catcherA.pose;
+      let pose = POSE.catcher;
       if (state === 'windup' || state === 'pitch' || state === 'call') {
         const u = state === 'windup' ? clamp(windT / WINDUP * 1.5, 0, 1) : 1;
-        const tx = lerp(0, pitch.target.x, u), ty = lerp(0.7, pitch.target.y, u);
-        const mp = cam.project(tx, ty, MITT_Z);
-        if (mp) pose = { ...POSE.catcher, hL: [(mp.x - sp.x) / ppm, (y - mp.y) / ppm] };
+        // Mitt stays at chest height in front and leans toward the pitch's location.
+        const tx = lerp(0, pitch.target.x, u), ty = lerp(0.75, pitch.target.y, u);
+        pose = { ...POSE.catcher, hLrel: [-0.04 + tx * 0.5, 0.27 + (ty - 0.75) * 0.25] };
       }
-      drawPlayer(ctx, { x: sp.x, y, ppm, team: opp, view: 'back', pose, number: opp.numbers[1], catcherGear: true, ...artFor(opp, 'back') });
+      catcherA.pose = pose;
+      const shown = smoothPose(catcherA);
+      drawPlayer(ctx, { x: sp.x, y, ppm, team: opp, view: 'back', pose: shown, number: opp.numbers[1], catcherGear: true, ...artFor(opp, 'back') });
     }
   }
   drawBall();
@@ -720,6 +739,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  frameDt = dt || 1 / 60;
   input.poll();
   if (toastTimer > 0) { toastTimer -= dt; if (toastTimer <= 0) $('toast').classList.remove('show'); }
   if (debugOn) {
@@ -770,7 +790,7 @@ function frame(now) {
         pitchPosition(pitch, mittT(), ballPos);
         if (callT < 0.5) ballVisible = false;
       }
-      if (callT <= 0) { hidePitchInfo(); startReady(0.5); }
+      if (callT <= 0) { hidePitchInfo(); startReady(1.6); }
       break;
     case 'play':
       updatePlay(dt);

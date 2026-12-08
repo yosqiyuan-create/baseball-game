@@ -1,5 +1,5 @@
 // CPU pitch selection and pitch trajectory.
-import { ZONE, BALL_R, DIFFICULTY, PITCH_TYPES, FIELD } from './config.js?v=0.2.3';
+import { ZONE, BALL_R, DIFFICULTY, PITCH_TYPES, FIELD } from './config.js?v=0.2.5';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 

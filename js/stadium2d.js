@@ -1,6 +1,6 @@
 // Night stadium drawn with Canvas 2D from world geometry (flat colors, game-illustration look).
-import { FIELD, fenceR, BASES } from './config.js?v=0.2.3';
-import { fillPoly, groundLine, circlePts, projectPoly } from './view2d.js?v=0.2.3';
+import { FIELD, fenceR, BASES } from './config.js?v=0.2.5';
+import { fillPoly, groundLine, circlePts, projectPoly } from './view2d.js?v=0.2.5';
 
 const C = {
   skyTop: '#060b1f', skyMid: '#14204a', skyLow: '#33386e',

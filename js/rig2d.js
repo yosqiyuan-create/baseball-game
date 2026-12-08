@@ -28,7 +28,7 @@ export function lerpPose(a, b, t) {
   const o = {};
   for (const k of NUM_KEYS) o[k] = lerp(a[k] ?? DEF[k], b[k] ?? DEF[k], t);
   o.hip = [lerp((a.hip || DEF.hip)[0], (b.hip || DEF.hip)[0], t), lerp((a.hip || DEF.hip)[1], (b.hip || DEF.hip)[1], t)];
-  for (const k of ['hL', 'hR']) {
+  for (const k of ['hL', 'hR', 'hLrel', 'hRrel']) {
     if (a[k] && b[k]) o[k] = [lerp(a[k][0], b[k][0], t), lerp(a[k][1], b[k][1], t)];
     else if (a[k] || b[k]) o[k] = (t < 0.5 ? a[k] : b[k]) || null;
   }
@@ -37,57 +37,92 @@ export function lerpPose(a, b, t) {
       ang: lerp(a.bat.ang, b.bat.ang, t), len: lerp(a.bat.len ?? 1, b.bat.len ?? 1, t) };
   }
   o.prefL = (t < 0.5 ? a.prefL : b.prefL) || a.prefL || b.prefL;
+  o.batBehind = t < 0.5 ? a.batBehind : b.batBehind;
   o.prefR = (t < 0.5 ? a.prefR : b.prefR) || a.prefR || b.prefR;
   return o;
 }
 const DEF = { hip: [0, 0.9], torso: 0, tl: 1, head: 0, thL: 4, shL: -2, thR: 4, shR: -2, ltL: 1, lsL: 1, ltR: 1, lsR: 1,
   uaL: 10, faL: 10, uaR: 10, faR: 10, fL: 0, fR: 0 };
 
-function keyed(keys, u) {
-  let i = 0;
-  while (i < keys.length - 2 && u > keys[i + 1][0]) i++;
-  const [t0, a] = keys[i], [t1, b] = keys[i + 1];
-  const t = Math.max(0, Math.min(1, (u - t0) / (t1 - t0)));
-  return lerpPose(a, b, t * t * (3 - 2 * t));
+// Smooth curve through keyframes (Catmull-Rom): motion keeps flowing through each key instead of stopping there.
+const cr = (p0, p1, p2, p3, t) => 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+const ARR_KEYS = ['hip', 'hL', 'hR', 'hLrel', 'hRrel'];
+function crPose(a, b, c, d, t) {
+  const o = lerpPose(b, c, t);
+  const num = (x, k) => (x[k] ?? DEF[k]);
+  for (const k of NUM_KEYS) o[k] = cr(num(a, k), num(b, k), num(c, k), num(d, k), t);
+  for (const k of ARR_KEYS) {
+    const A = a[k] || (k === 'hip' ? DEF.hip : null), B = b[k] || (k === 'hip' ? DEF.hip : null);
+    const C = c[k] || (k === 'hip' ? DEF.hip : null), D = d[k] || (k === 'hip' ? DEF.hip : null);
+    if (A && B && C && D) o[k] = [cr(A[0], B[0], C[0], D[0], t), cr(A[1], B[1], C[1], D[1], t)];
+  }
+  if (a.bat && b.bat && c.bat && d.bat) {
+    const g = (x) => x.bat.grip;
+    o.bat = {
+      grip: [cr(g(a)[0], g(b)[0], g(c)[0], g(d)[0], t), cr(g(a)[1], g(b)[1], g(c)[1], g(d)[1], t)],
+      ang: cr(a.bat.ang, b.bat.ang, c.bat.ang, d.bat.ang, t),
+      len: Math.max(0.15, cr(a.bat.len ?? 1, b.bat.len ?? 1, c.bat.len ?? 1, d.bat.len ?? 1, t)),
+    };
+  }
+  return o;
 }
+function keyed(keys, u) {
+  const n = keys.length;
+  u = Math.max(keys[0][0], Math.min(keys[n - 1][0], u));
+  let i = 0;
+  while (i < n - 2 && u > keys[i + 1][0]) i++;
+  const t = (u - keys[i][0]) / (keys[i + 1][0] - keys[i][0]);
+  const P = (j) => keys[Math.max(0, Math.min(n - 1, j))][1];
+  return crPose(P(i - 1), P(i), P(i + 1), P(i + 2), t);
+}
+// Ease in and out: slow start, slow stop.
+export const ease = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
 // ---------------------------------------------------------------- poses
 export const POSE = {
   stand: { hip: [0, 0.9], thL: 5, shL: -3, thR: 5, shR: -3, hL: [0.3, 0.6], hR: [-0.3, 0.6] },
   ready: { hip: [0, 0.74], tl: 0.86, thL: 26, shL: -34, thR: 26, shR: -34, hL: [0.17, 0.62], hR: [-0.17, 0.62] },
   catcher: { hip: [0, 0.42], tl: 0.9, thL: 80, ltL: 0.78, shL: -80, lsL: 0.95, thR: 80, ltR: 0.78, shR: -80, lsR: 0.95,
-    hL: [-0.32, 0.9], hR: [0.3, 0.46] },
+    hLrel: [-0.04, 0.27], hRrel: [0.3, 0.06] },  // mitt in front of the chest, bare hand by the knee
 };
 
 // Right-handed pitcher seen from the front (his right arm is on the screen left).
 const PITCH_KEYS = [
   [0.0, { hip: [0, 0.9], thL: 5, shL: -3, thR: 5, shR: -3, hL: [0.03, 1.2], hR: [-0.03, 1.2] }],
+  [0.2, { hip: [0.01, 0.91], torso: -2, thL: 40, ltL: 0.9, shL: -45, thR: 4, shR: -2, hL: [0.04, 1.28], hR: [-0.03, 1.28] }],
   [0.45, { hip: [0.02, 0.92], torso: -6, thL: 150, ltL: 0.5, shL: -150, thR: 2, shR: 0, hL: [0.04, 1.32], hR: [-0.02, 1.32] }],
+  [0.6, { hip: [0.01, 0.87], torso: -2, thL: 70, ltL: 0.75, shL: -50, thR: 6, ltR: 0.97, shR: 14, hL: [0.26, 1.3], hR: [-0.32, 1.22] }],
   [0.72, { hip: [0, 0.82], torso: 4, thL: 16, shL: 4, lsL: 1.04, thR: 10, ltR: 0.92, shR: 30, hL: [0.48, 1.34], hR: [-0.62, 1.4], prefR: 'out' }],
+  [0.86, { hip: [0, 0.8], torso: 0, tl: 0.98, thL: 12, shL: 2, thR: 20, ltR: 0.88, shR: 46, hL: [0.38, 1.22], hR: [-0.42, 1.72], prefR: 'out' }],
   [1.0, { hip: [0, 0.78], torso: -4, tl: 0.95, thL: 10, shL: 0, thR: 28, ltR: 0.86, shR: 60, hL: [0.24, 1.1], hR: [-0.1, 1.74], prefR: 'out' }],
+  [1.15, { hip: [0.03, 0.76], torso: 6, tl: 0.92, thL: 9, shL: 0, thR: 26, ltR: 0.83, shR: 56, hL: [0.28, 1.04], hR: [0.12, 1.25] }],
   [1.4, { hip: [0.05, 0.74], torso: 12, tl: 0.88, thL: 8, shL: 0, thR: 22, ltR: 0.8, shR: 50, hL: [0.3, 1.0], hR: [0.32, 0.84] }],
 ];
 export function posePitcher(u) { return keyed(PITCH_KEYS, u); }
 
 // Right-handed batter seen from the side, facing the plate (screen right). Near side = right.
 const STANCE = { hip: [0, 0.84], torso: 8, head: -6, thL: 24, shL: -12, thR: -20, shR: 14, fL: 0, fR: 0,
-  bat: { grip: [-0.12, 1.3], ang: -25, len: 1 } };
+  batBehind: true, bat: { grip: [-0.18, 1.24], ang: -28, len: 1 } };
 const SWING_KEYS = [
   [0.0, STANCE],
-  [0.15, { ...STANCE, bat: { grip: [-0.2, 1.32], ang: -42, len: 1 } }],
-  [0.35, { ...STANCE, hip: [0.04, 0.82], thL: 34, shL: -20, bat: { grip: [-0.08, 1.15], ang: -85, len: 0.95 } }],
+  [0.15, { ...STANCE, bat: { grip: [-0.24, 1.26], ang: -40, len: 1 } }],
+  [0.25, { ...STANCE, hip: [0.02, 0.83], thL: 30, shL: -16, bat: { grip: [-0.2, 1.2], ang: -60, len: 0.98 } }],
+  [0.35, { ...STANCE, batBehind: false, hip: [0.04, 0.82], thL: 34, shL: -20, bat: { grip: [-0.08, 1.15], ang: -85, len: 0.95 } }],
+  [0.43, { hip: [0.06, 0.81], torso: 6, head: -5, thL: 32, shL: -12, thR: -24, shR: 28, fR: 15, bat: { grip: [0.06, 1.06], ang: -60, len: 0.35 } }],
   [0.5, { hip: [0.08, 0.8], torso: 4, head: -4, thL: 30, shL: -6, thR: -28, shR: 40, fR: 30, bat: { grip: [0.2, 1.0], ang: 92, len: 0.78 } }],
+  [0.6, { hip: [0.08, 0.8], torso: 2, head: -2, thL: 29, shL: -5, thR: -27, shR: 44, fR: 35, bat: { grip: [0.27, 1.07], ang: 72, len: 0.74 } }],
   [0.7, { hip: [0.08, 0.8], torso: 0, head: 0, thL: 28, shL: -4, thR: -26, shR: 48, fR: 40, bat: { grip: [0.3, 1.18], ang: 50, len: 0.7 } }],
+  [0.85, { hip: [0.07, 0.81], torso: -1, head: 2, thL: 27, shL: -4, thR: -19, shR: 52, fR: 45, bat: { grip: [0.24, 1.36], ang: -20, len: 0.78 } }],
   [1.0, { hip: [0.06, 0.82], torso: -2, head: 4, thL: 26, shL: -4, thR: -12, shR: 55, fR: 50, bat: { grip: [0.12, 1.46], ang: -120, len: 0.9 } }],
 ];
 export function poseBatter(mode, p = 0, buntY = 1.0) {
   if (mode === 'swing') return keyed(SWING_KEYS, p);
-  if (mode === 'bunt') return { ...STANCE, torso: 12, bat: { grip: [0.22, buntY - 0.05], ang: 95, len: 0.6 } };
+  if (mode === 'bunt') return { ...STANCE, batBehind: false, torso: 12, bat: { grip: [0.22, buntY - 0.05], ang: 95, len: 0.6 } };
   return STANCE;
 }
 export function poseBatterIdle(t) {
   const w = Math.sin(t * 2.2);
-  return { ...STANCE, bat: { grip: [-0.12 - w * 0.015, 1.3 + w * 0.01], ang: -25 + w * 6, len: 1 } };
+  return { ...STANCE, bat: { grip: [-0.18 - w * 0.012, 1.24 + w * 0.008], ang: -28 + w * 5, len: 1 } };
 }
 
 // Running, side view facing right.
@@ -233,7 +268,7 @@ class Painter {
 
 function ik(s, t, L1, L2, pref, hipX) {
   const dx = t[0] - s[0], dy = t[1] - s[1];
-  const d = Math.max(0.02, Math.min(Math.hypot(dx, dy), L1 + L2 - 0.001));
+  const d = Math.max(Math.abs(L1 - L2) + 0.03, Math.min(Math.hypot(dx, dy), L1 + L2 - 0.001));
   const base = Math.atan2(dy, dx);
   const a = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))));
   const e1 = [s[0] + Math.cos(base + a) * L1, s[1] + Math.sin(base + a) * L1];
@@ -268,6 +303,7 @@ export function drawPlayer(ctx, opt) {
   const team = opt.team, view = opt.view;
   const pose = { ...DEF, ...opt.pose };
   const hip = pose.hip;
+  for (const sd of ['L', 'R']) if (pose['h' + sd + 'rel']) pose['h' + sd] = add(hip, pose['h' + sd + 'rel'], 1);
   const up = dirUp(pose.torso);
   const neck = add(hip, up, DIM.torso * pose.tl);
   const headC = add(neck, dirUp(pose.torso + pose.head), DIM.neck + DIM.headR);
@@ -634,11 +670,14 @@ function drawArtSide(ctx, opt, art) {
   drawPart(ctx, art.img.torso, tX, S(hip));
   drawLeg(legN, art.img);
   // Head: keep the drawing's natural tilt when the pose is upright.
+  // Bat passes behind the head in the stance; during the swing it comes in front.
+  const batBehind = bat && pose.batBehind;
+  if (batBehind) limb(art.img, 'bat', add(bat.grip, bat.d, -0.06), add(bat.grip, bat.d, ART.bat * bat.len - 0.06));
   const hn = opt.cap && M.headCap ? 'headCap' : 'head';  // fielders wear caps, batters helmets
   const hNat = Math.atan2(M[hn].end[0] - M[hn].pivot[0], M[hn].pivot[1] - M[hn].end[1]) * 180 / Math.PI;
   const headTop = add(neck, dirUp(pose.torso + pose.head + hNat), ART.head);
   limb(art.img, hn, add(neck, up, -0.03), headTop);
-  if (bat) limb(art.img, 'bat', add(bat.grip, bat.d, -0.06), add(bat.grip, bat.d, ART.bat * bat.len - 0.06));
+  if (bat && !batBehind) limb(art.img, 'bat', add(bat.grip, bat.d, -0.06), add(bat.grip, bat.d, ART.bat * bat.len - 0.06));
   drawArm(armN, art.img);
 }
 
@@ -655,6 +694,7 @@ function drawArtFB(ctx, opt, art) {
   const shoeDrop = (M.shoeL.size[1] - M.shoeL.pivot[1]) * k * 0.75;
   const standHip = len('thighL') + len('shinL') + shoeDrop;
   const hip = [pose.hip[0], pose.hip[1] * standHip / 0.9];
+  for (const sd of ['L', 'R']) if (pose['h' + sd + 'rel']) pose['h' + sd] = add(hip, pose['h' + sd + 'rel'], 1);
   const up = dirUp(pose.torso);
   const neck = add(hip, up, plen(M.torso) * k);
   const tX = partXf(M.torso, Sc(hip), Sc(neck), s);
