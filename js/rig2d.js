@@ -665,20 +665,42 @@ function drawArtSide(ctx, opt, art) {
   const drawLeg = (g, set) => { limb(set, 'shoe', g.ankle, g.toe); limb(set, 'shin', g.knee, g.ankle); limb(set, 'thigh', g.hip, g.knee); };
   const drawArm = (a, set) => { limb(set, 'uarm', a.s, a.e); limb(set, 'farm', a.e, a.w); };
 
-  drawArm(armF, art.dark);
-  drawLeg(legF, art.dark);
-  drawPart(ctx, art.img.torso, tX, S(hip));
-  drawLeg(legN, art.img);
-  // Head: keep the drawing's natural tilt when the pose is upright.
-  // Bat passes behind the head in the stance; during the swing it comes in front.
-  const batBehind = bat && pose.batBehind;
-  if (batBehind) limb(art.img, 'bat', add(bat.grip, bat.d, -0.06), add(bat.grip, bat.d, ART.bat * bat.len - 0.06));
+  // Draw order. With a bat, both fists close over the handle and the knob shows below the lower hand.
   const hn = opt.cap && M.headCap ? 'headCap' : 'head';  // fielders wear caps, batters helmets
   const hNat = Math.atan2(M[hn].end[0] - M[hn].pivot[0], M[hn].pivot[1] - M[hn].end[1]) * 180 / Math.PI;
   const headTop = add(neck, dirUp(pose.torso + pose.head + hNat), ART.head);
-  limb(art.img, hn, add(neck, up, -0.03), headTop);
-  if (bat && !batBehind) limb(art.img, 'bat', add(bat.grip, bat.d, -0.06), add(bat.grip, bat.d, ART.bat * bat.len - 0.06));
-  drawArm(armN, art.img);
+  const drawHead = () => limb(art.img, hn, add(neck, up, -0.03), headTop);
+  limb(art.dark, 'uarm', armF.s, armF.e);
+  drawLeg(legF, art.dark);
+  drawPart(ctx, art.img.torso, tX, S(hip));
+  drawLeg(legN, art.img);
+  if (!bat) {
+    limb(art.dark, 'farm', armF.e, armF.w);
+    drawHead();
+    drawArm(armN, art.img);
+    return;
+  }
+  const behind = !!pose.batBehind;      // stance: bat passes behind the head
+  if (!behind) drawHead();
+  limb(art.img, 'uarm', armN.s, armN.e);
+  const nearFarm = partXf(M.farm, S(armN.e), S(armN.w), perp);
+  drawPart(ctx, art.img.farm, nearFarm, S(armN.e));
+  const farFarm = partXf(M.farm, S(armF.e), S(armF.w), perp);
+  drawPart(ctx, art.dark.farm, farFarm, S(armF.e));
+  limb(art.img, 'bat', add(bat.grip, bat.d, -0.13), add(bat.grip, bat.d, ART.bat * bat.len - 0.13));
+  if (behind) drawHead();
+  // Fists again on top, clipped to the hands, so they close over the handle (lower hand first).
+  const fist = (src, xf, arm) => {
+    const W = S(arm.w);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(W[0], W[1], 0.062 * ppm, 0, Math.PI * 2);
+    ctx.clip();
+    drawPart(ctx, src, xf, S(arm.e));
+    ctx.restore();
+  };
+  fist(art.dark.farm, farFarm, armF);
+  fist(art.img.farm, nearFarm, armN);
 }
 
 // Front (pitcher, fielders) and back (catcher) views from illustrated parts.

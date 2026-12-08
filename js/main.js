@@ -1,15 +1,15 @@
 // Dream Pro Baseball, batting practice. 2D renderer (Canvas 2D with perspective), game state and HUD.
 import {
   VERSION, STAGE_LABEL, ZONE, BASES, FIELDERS, BATTER, DIFFICULTY, PHYS, FIELD, SETTINGS_DEFAULT, grade,
-} from './config.js?v=0.2.5';
-import { choosePitch, pitchPosition } from './pitching.js?v=0.2.5';
-import { SWING, cursorSize, evaluateSwing, simulateBattedBall, resolvePlay } from './hitting.js?v=0.2.5';
-import { Input } from './input.js?v=0.2.5';
-import { unlockAudio, sfx } from './audio.js?v=0.2.5';
-import { TEAMS } from './teams.js?v=0.2.5';
-import { Camera2D } from './view2d.js?v=0.2.5';
-import { drawStadium, groundShadow } from './stadium2d.js?v=0.2.5';
-import { drawPlayer, POSE, posePitcher, poseBatter, poseBatterIdle, poseRun, loadArt, lerpPose, ease } from './rig2d.js?v=0.2.5';
+} from './config.js?v=0.2.6';
+import { choosePitch, pitchPosition } from './pitching.js?v=0.2.6';
+import { SWING, cursorSize, evaluateSwing, simulateBattedBall, resolvePlay } from './hitting.js?v=0.2.6';
+import { Input } from './input.js?v=0.2.6';
+import { unlockAudio, sfx } from './audio.js?v=0.2.6';
+import { TEAMS } from './teams.js?v=0.2.6';
+import { Camera2D } from './view2d.js?v=0.2.6';
+import { drawStadium, groundShadow } from './stadium2d.js?v=0.2.6';
+import { drawPlayer, POSE, posePitcher, poseBatter, poseBatterIdle, poseRun, loadArt, lerpPose, ease } from './rig2d.js?v=0.2.6';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
