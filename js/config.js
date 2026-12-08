@@ -1,7 +1,7 @@
 // Game-wide constants. Units: meters, seconds, km/h where noted.
 
-export const VERSION = '0.1.10';
-export const STAGE_LABEL = '段階1：打撃練習';
+export const VERSION = '0.2.0';
+export const STAGE_LABEL = '打撃練習';
 
 export const FIELD = {
   moundZ: -18.44,
@@ -67,7 +67,7 @@ export const PITCH_TYPES = {
 // Defensive positions. speed: running speed m/s, react: reaction time s.
 export const FIELDERS = [
   { key: 'P',  name: 'ピッチャー', x: 0,     z: -18.0, speed: 6.2, react: 0.35, infield: true },
-  { key: 'C',  name: 'キャッチャー', x: 0,   z: 1.25,   speed: 5.8, react: 0.35, infield: true },
+  { key: 'C',  name: 'キャッチャー', x: 0,   z: 1.6,   speed: 5.8, react: 0.35, infield: true },
   { key: '1B', name: 'ファースト', x: 21,    z: -24,   speed: 6.6, react: 0.25, infield: true },
   { key: '2B', name: 'セカンド',   x: 9.5,   z: -35,   speed: 6.9, react: 0.25, infield: true },
   { key: '3B', name: 'サード',     x: -20,   z: -24,   speed: 6.6, react: 0.25, infield: true },
@@ -82,4 +82,7 @@ export const SETTINGS_DEFAULT = {
   side: 'R',          // batter side: 'R' or 'L'
   cursorSpeed: 1,     // 0 slow, 1 normal, 2 fast
   vibration: true,
+  myTeam: 'stripes',  // team the player bats for
+  oppTeam: 'titans',  // team that pitches and fields
+  quality: 1,         // 0 low, 1 standard, 2 high
 };

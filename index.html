@@ -9,13 +9,49 @@
   <meta name="theme-color" content="#0b1a2b">
   <title>ドリームプロ野球 by Urushihara</title>
   <meta name="apple-mobile-web-app-title" content="ドリームプロ野球">
-  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=0.1.10">
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=0.1.10">
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=0.1.10">
-  <link rel="manifest" href="manifest.json?v=0.1.10">
-  <link rel="stylesheet" href="css/style.css?v=0.1.10">
-  <script type="importmap">
-    { "imports": { "three": "./lib/three.module.js" } }
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=0.2.0">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=0.2.0">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=0.2.0">
+  <link rel="manifest" href="manifest.json?v=0.2.0">
+  <link rel="stylesheet" href="css/style.css?v=0.2.0">
+  <script>
+    // Shows any error on screen as copyable text (installed before the game code loads).
+    (function () {
+      var lines = [];
+      function show(text) {
+        lines.push(text);
+        var box = document.getElementById('error-box');
+        var ta = document.getElementById('error-text');
+        if (!box || !ta) { window.__pendingErrors = lines; return; }
+        ta.value = lines.join('\n\n----\n\n');
+        box.classList.remove('hidden');
+      }
+      window.__showError = show;
+      window.addEventListener('error', function (e) {
+        if (e.target && e.target !== window && (e.target.src || e.target.href)) {
+          show('読み込みエラー: ' + (e.target.src || e.target.href));
+          return;
+        }
+        show((e.message || 'Error') + '\n' + (e.filename || '') + ':' + (e.lineno || 0) + ':' + (e.colno || 0) + '\n' + ((e.error && e.error.stack) || ''));
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) {
+        var r = e.reason || {};
+        show('Unhandled rejection: ' + (r.message || String(r)) + '\n' + (r.stack || ''));
+      });
+      document.addEventListener('DOMContentLoaded', function () {
+        if (window.__pendingErrors) show('');
+        document.getElementById('err-copy').addEventListener('click', function () {
+          var ta = document.getElementById('error-text');
+          ta.select();
+          if (navigator.clipboard) navigator.clipboard.writeText(ta.value).catch(function () { document.execCommand('copy'); });
+          else document.execCommand('copy');
+          this.textContent = 'コピーしました';
+        });
+        document.getElementById('err-close').addEventListener('click', function () {
+          document.getElementById('error-box').classList.add('hidden');
+        });
+      });
+    })();
   </script>
 </head>
 <body>
@@ -34,7 +70,6 @@
       <div id="mode-label"></div>
       <div id="call"></div>
       <div id="message"></div>
-      <div id="guide"></div>
     </div>
 
     <div id="touch-controls" class="hidden">
@@ -42,7 +77,6 @@
       <button id="btn-bunt" class="tbtn mid">バント</button>
       <button id="btn-mode" class="tbtn mid">強振</button>
       <button id="btn-swing" class="tbtn big">打つ</button>
-      <div id="drag-hint">画面をなぞると<br>カーソルが動きます</div>
     </div>
 
     <div id="title-screen" class="screen title">
@@ -51,25 +85,10 @@
         <p class="byline">by Urushihara　<span id="title-version"></span></p>
         <p class="stage" id="stage-label"></p>
       </div>
+      <button id="btn-update" class="update-btn" aria-label="更新">↻ 更新</button>
       <div class="title-bottom">
         <button id="btn-start" class="menu-item focus">はじめる</button>
-        <button id="btn-howto" class="menu-item sub">操作方法</button>
         <p class="pad-status" id="pad-status"></p>
-        <p class="note">音が出ない時は、画面を1回タップしてください。</p>
-      </div>
-      <div id="howto-panel" class="panel hidden">
-        <h2>操作方法</h2>
-        <div class="howto">
-          <table>
-            <tr><th></th><th>iPhone</th><th>Mac</th><th>Backbone Pro</th></tr>
-            <tr><td>カーソル</td><td>画面をなぞる</td><td>矢印キー</td><td>左スティック・十字キー</td></tr>
-            <tr><td>打つ</td><td>「打つ」</td><td>Space</td><td>Ⓐ</td></tr>
-            <tr><td>ミート/強振</td><td>「強振」</td><td>Shift</td><td>R1</td></tr>
-            <tr><td>バント</td><td>「バント」</td><td>B</td><td>Ⓨ</td></tr>
-            <tr><td>メニュー</td><td>≡</td><td>Esc</td><td>≡（メニュー）</td></tr>
-          </table>
-        </div>
-        <button id="btn-howto-close" class="menu-item">閉じる</button>
       </div>
     </div>
 
@@ -77,7 +96,15 @@
       <div class="panel">
         <h2>メニュー</h2>
         <div id="menu-items"></div>
-        <p class="note small" id="menu-hint"></p>
+      </div>
+    </div>
+
+    <div id="error-box" class="hidden">
+      <div class="err-title">エラー</div>
+      <textarea id="error-text" readonly></textarea>
+      <div class="err-buttons">
+        <button id="err-copy">コピー</button>
+        <button id="err-close">閉じる</button>
       </div>
     </div>
 
@@ -85,6 +112,6 @@
     <div id="toast"></div>
     <div id="version"></div>
   </div>
-  <script type="module" src="js/main.js?v=0.1.10"></script>
+  <script type="module" src="js/main.js?v=0.2.0"></script>
 </body>
 </html>

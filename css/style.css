@@ -166,3 +166,25 @@ h2 { font-size: 24px; margin-bottom: 12px; }
   .title-bottom .menu-item.sub { margin: 4px auto; }
   .title-bottom .note { display: none; }
 }
+
+/* ---------- v0.2: update button, team badges, error box ---------- */
+.update-btn {
+  position: absolute; top: calc(14px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right));
+  font-family: inherit; font-size: 15px; font-weight: 800; color: #fff; padding: 8px 14px; border-radius: 20px;
+  background: rgba(0,0,0,0.55); border: 2px solid rgba(255,255,255,0.6); z-index: 3;
+}
+.update-btn:active { background: rgba(255,255,255,0.35); }
+#batter-info .team { display: inline-block; font-weight: 900; font-size: 11px; padding: 0 6px; border-radius: 4px;
+  background: #141414; color: var(--tc); border: 1px solid var(--tc); }
+#error-box {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(94vw, 640px); z-index: 100;
+  background: #2b0f14; border: 2px solid #ff6b6b; border-radius: 12px; padding: 12px; color: #fff;
+}
+#error-box .err-title { font-weight: 900; font-size: 18px; margin-bottom: 8px; color: #ff9f9f; }
+#error-text { width: 100%; height: 40vh; font: 12px/1.4 Menlo, monospace; color: #fff; background: #120609;
+  border: 1px solid #663; border-radius: 6px; padding: 8px; -webkit-user-select: text; user-select: text; touch-action: auto; }
+#error-box .err-buttons { display: flex; gap: 10px; margin-top: 8px; }
+#error-box button { flex: 1; font-family: inherit; font-size: 16px; font-weight: 800; padding: 10px; border-radius: 10px;
+  border: 2px solid rgba(255,255,255,0.5); background: rgba(255,255,255,0.12); color: #fff; }
+
+#mode-label { left: calc(12px + env(safe-area-inset-left)); transform: none; bottom: calc(14px + env(safe-area-inset-bottom)); font-size: 15px; }

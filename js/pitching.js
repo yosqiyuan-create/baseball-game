@@ -1,5 +1,5 @@
 // CPU pitch selection and pitch trajectory.
-import { ZONE, BALL_R, DIFFICULTY, PITCH_TYPES, FIELD } from './config.js?v=0.1.10';
+import { ZONE, BALL_R, DIFFICULTY, PITCH_TYPES, FIELD } from './config.js?v=0.2.0';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -37,7 +37,7 @@ export function choosePitch(diffKey, balls, strikes) {
 
   const s = d.breakScale;
   const brk = { x: pt.brk[0] * s, y: pt.brk[1] * s };
-  const release = { x: -0.45, y: 1.78, z: FIELD.moundZ + 1.3 };
+  const release = { x: -0.22, y: 1.98, z: FIELD.moundZ + 0.9 };
   const v = speedKmh / 3.6;
   const dist = Math.hypot(release.z, release.y - y, release.x - x);
   const T = dist / (v * 0.95); // slight slowdown on the way
